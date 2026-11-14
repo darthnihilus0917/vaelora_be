@@ -12,6 +12,7 @@ const {
   setDefaultImage,
   deleteProductImage,
 } = require('../controllers/productsController');
+const { getStyleProfile, upsertStyleProfile, deleteStyleProfile } = require('../controllers/productStyleController');
 
 const router = express.Router();
 
@@ -22,6 +23,11 @@ router.get('/:id', getById);
 router.post('/', requireRole('admin', 'superadmin'), create);
 router.put('/:id', requireRole('admin', 'superadmin'), update);
 router.delete('/:id', requireRole('admin', 'superadmin'), remove);
+
+// Style Studio metadata (one optional profile per product).
+router.get('/:id/style-profile', getStyleProfile);
+router.put('/:id/style-profile', requireRole('admin', 'superadmin'), upsertStyleProfile);
+router.delete('/:id/style-profile', requireRole('admin', 'superadmin'), deleteStyleProfile);
 
 router.get('/:id/images', listImages);
 router.post(

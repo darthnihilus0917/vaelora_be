@@ -19,7 +19,45 @@ const PRODUCT_SELECT = [
   'product_images(url, is_default, sort_order)',
 ].join(', ');
 
-function mapProduct(product, stock) {
+// Style Studio metadata. Published rows only, and only the fields the storefront
+// needs — never an unpublished draft. Fetched separately (not embedded in the
+// products select) and allowed to fail soft: if the table is missing or the
+// query errors, the catalog still loads, just without style data.
+const STYLE_SELECT = [
+  'product_id', 'case_finish', 'dial_color', 'strap_type', 'case_width_mm',
+  'lug_to_lug_mm', 'lug_width_mm', 'occasion_tags', 'style_tags', 'contrast_tags',
+].join(', ');
+
+function mapStyle(row) {
+  if (!row) return null;
+  return {
+    case_finish: row.case_finish ?? null,
+    dial_color: row.dial_color ?? null,
+    strap_type: row.strap_type ?? null,
+    case_width_mm: row.case_width_mm === null || row.case_width_mm === undefined ? null : Number(row.case_width_mm),
+    lug_to_lug_mm: row.lug_to_lug_mm === null || row.lug_to_lug_mm === undefined ? null : Number(row.lug_to_lug_mm),
+    lug_width_mm: row.lug_width_mm === null || row.lug_width_mm === undefined ? null : Number(row.lug_width_mm),
+    occasion_tags: row.occasion_tags ?? [],
+    style_tags: row.style_tags ?? [],
+    contrast_tags: row.contrast_tags ?? [],
+  };
+}
+
+async function fetchPublishedStyles(productIds) {
+  if (productIds.length === 0) return new Map();
+  const { data, error } = await supabase
+    .from('product_style_profiles')
+    .select(STYLE_SELECT)
+    .in('product_id', productIds)
+    .eq('is_published', true);
+  if (error) {
+    console.error('Style profiles unavailable:', error.message);
+    return new Map();
+  }
+  return new Map(data.map((row) => [row.product_id, mapStyle(row)]));
+}
+
+function mapProduct(product, stock, style) {
   const images = (product.product_images || [])
     .slice()
     .sort((a, b) => a.sort_order - b.sort_order)
@@ -42,6 +80,7 @@ function mapProduct(product, stock) {
     // the storefront say "Only 1 available". Not a cost/margin field.
     available_quantity: stock ? Number(stock.available_quantity) : null,
     images,
+    style: style ?? null,
     created_at: product.created_at,
   };
 }
@@ -70,9 +109,9 @@ const getAll = async (req, res, next) => {
 
     const stockByProduct = new Map(stockRows.map((row) => [row.product_id, row]));
 
-    const data = products
-      .filter((product) => stockByProduct.has(product.id))
-      .map((product) => mapProduct(product, stockByProduct.get(product.id)));
+    const inStock = products.filter((product) => stockByProduct.has(product.id));
+    const styles = await fetchPublishedStyles(inStock.map((product) => product.id));
+    const data = inStock.map((product) => mapProduct(product, stockByProduct.get(product.id), styles.get(product.id)));
 
     res.json({ success: true, data });
   } catch (err) {
@@ -106,7 +145,8 @@ const getById = async (req, res, next) => {
       throw { status: 404, message: 'Product not found' };
     }
 
-    res.json({ success: true, data: mapProduct(product, stock) });
+    const styles = await fetchPublishedStyles([product.id]);
+    res.json({ success: true, data: mapProduct(product, stock, styles.get(product.id)) });
   } catch (err) {
     next(err);
   }
