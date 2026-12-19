@@ -31,7 +31,7 @@ function buildAlert(review, env) {
     from: env.REVIEW_ALERT_FROM || DEFAULT_FROM,
     to,
     ...(bcc.length ? { bcc } : {}),
-    subject: `New ${review.rating}-star review waiting for approval`,
+    subject: 'Vaelora Manila - Customer Review',
     text: lines.join('\n'),
   };
 }
