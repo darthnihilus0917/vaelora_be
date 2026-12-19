@@ -3,11 +3,11 @@ const assert = require('node:assert');
 
 process.env.SUPABASE_URL ||= 'http://localhost:1';
 process.env.SUPABASE_SERVICE_ROLE_KEY ||= 'test-key';
-const { parseReview, summarise } = require('../src/controllers/reviewsController');
+const { parseReview, summarise, countTags } = require('../src/controllers/reviewsController');
 
 test('accepts a named review and trims it', () => {
   assert.deepStrictEqual(parseReview({ rating: 5, name: '  Ana   Cruz ', comment: ' Great\r\nseller ' }).review, {
-    rating: 5, reviewer_name: 'Ana Cruz', comment: 'Great\nseller', status: 'pending',
+    rating: 5, reviewer_name: 'Ana Cruz', comment: 'Great\nseller', tags: [], status: 'pending',
   });
 });
 
@@ -34,4 +34,16 @@ test('the hidden honeypot field marks a bot', () => {
 test('summarises the star counts', () => {
   assert.deepStrictEqual(summarise([0, 0, 0, 1, 2]), { count: 3, average: 4.7, distribution: { 1: 0, 2: 0, 3: 0, 4: 1, 5: 2 } });
   assert.strictEqual(summarise([0, 0, 0, 0, 0]).average, null);
+});
+
+test('keeps known qualities once each and rejects anything else', () => {
+  const tags = ['pricing', 'communication', 'pricing'];
+  assert.deepStrictEqual(parseReview({ rating: 5, tags }).review.tags, ['communication', 'pricing']);
+  assert.ok(parseReview({ rating: 5, tags: ['nope'] }).error);
+  assert.ok(parseReview({ rating: 5, tags: 'pricing' }).error);
+});
+
+test('counts praised qualities, most common first', () => {
+  const rows = [{ tags: ['pricing'] }, { tags: ['pricing', 'packaging'] }, { tags: [] }];
+  assert.deepStrictEqual(countTags(rows), [{ key: 'pricing', count: 2 }, { key: 'packaging', count: 1 }]);
 });

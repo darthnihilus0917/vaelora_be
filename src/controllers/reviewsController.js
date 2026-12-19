@@ -11,6 +11,8 @@ const PUBLIC_LIMIT = 100;
 // Serverless instances don't share the rate limiter's memory, so this bounds
 // how far a flood of junk submissions can pile up.
 const PENDING_MAX = 200;
+// Must match vaelora_fe src/utils/reviewTags.js.
+const REVIEW_TAGS = ['communication', 'punctuality', 'pricing', 'item_as_described', 'authenticity', 'packaging', 'friendliness'];
 
 // Pure: request body -> { review } | { error } | { spam: true }.
 function parseReview(body) {
@@ -26,7 +28,10 @@ function parseReview(body) {
   const comment = String(input.comment || '').replace(/\r\n/g, '\n').trim();
   if (name.length > NAME_MAX) return { error: `Name must be ${NAME_MAX} characters or fewer.` };
   if (comment.length > COMMENT_MAX) return { error: `Review must be ${COMMENT_MAX} characters or fewer.` };
-  return { review: { rating, reviewer_name: name || null, comment, status: 'pending' } };
+  const picked = input.tags ?? [];
+  if (!Array.isArray(picked) || picked.some((t) => !REVIEW_TAGS.includes(t))) return { error: 'Invalid selection.' };
+  const tags = REVIEW_TAGS.filter((t) => picked.includes(t));
+  return { review: { rating, reviewer_name: name || null, comment, tags, status: 'pending' } };
 }
 
 // Pure: [count of 1-star, ..., count of 5-star] -> summary.
@@ -40,11 +45,20 @@ function summarise(counts) {
   };
 }
 
+// Pure: tag rows from positive reviews -> most-praised first.
+function countTags(rows) {
+  return REVIEW_TAGS
+    .map((key) => ({ key, count: rows.filter((r) => r.tags?.includes(key)).length }))
+    .filter((t) => t.count > 0)
+    .sort((a, b) => b.count - a.count);
+}
+
 const toPublic = (row) => ({
   id: row.id,
   rating: row.rating,
   name: row.reviewer_name,
   comment: row.comment,
+  tags: row.tags || [],
   created_at: row.created_at,
 });
 
@@ -63,18 +77,20 @@ async function countRows(column, value, extra) {
 
 async function getPublicReviews(req, res) {
   try {
-    const [list, ...counts] = await Promise.all([
+    const [list, praise, ...counts] = await Promise.all([
       supabase
         .from(TABLE)
-        .select('id, rating, reviewer_name, comment, created_at')
+        .select('id, rating, reviewer_name, comment, tags, created_at')
         .eq('status', 'approved')
         .order('created_at', { ascending: false })
         .limit(PUBLIC_LIMIT),
+      supabase.from(TABLE).select('tags').eq('status', 'approved').gte('rating', 4).limit(1000),
       ...[1, 2, 3, 4, 5].map((stars) => countRows('status', 'approved', ['rating', stars])),
     ]);
     if (list.error) throw list.error;
+    if (praise.error) throw praise.error;
     res.set('Cache-Control', 'public, max-age=60');
-    res.json({ data: { summary: summarise(counts), reviews: list.data.map(toPublic) } });
+    res.json({ data: { summary: { ...summarise(counts), praised: countTags(praise.data) }, reviews: list.data.map(toPublic) } });
   } catch (err) {
     fail(res, 'public reviews', err);
   }
@@ -101,7 +117,7 @@ async function listReviews(req, res) {
   try {
     const { data, error } = await supabase
       .from(TABLE)
-      .select('id, rating, reviewer_name, comment, status, created_at, moderated_at')
+      .select('id, rating, reviewer_name, comment, tags, status, created_at, moderated_at')
       .order('created_at', { ascending: false })
       .limit(500);
     if (error) throw error;
@@ -148,4 +164,4 @@ async function deleteReview(req, res) {
   }
 }
 
-module.exports = { getPublicReviews, createReview, listReviews, moderateReview, deleteReview, parseReview, summarise };
+module.exports = { getPublicReviews, createReview, listReviews, moderateReview, deleteReview, parseReview, summarise, countTags };
