@@ -1,5 +1,6 @@
 const supabase = require('../config/supabaseClient');
 const { sniffImage, saveProof, removeProof, proofLink } = require('../utils/proofStorage');
+const { sendReviewAlert } = require('../utils/reviewAlert');
 
 // Customer reviews. The public side is anonymous: it can read approved rows and
 // add new 'pending' ones, nothing else. Moderation is admin-only (reviewsRoutes).
@@ -123,6 +124,8 @@ async function createReview(req, res) {
     if (image) proofPath = await saveProof(req.file.buffer, image);
     const { error } = await supabase.from(TABLE).insert([{ ...parsed.review, proof_path: proofPath }]);
     if (error) throw error;
+    // Awaited because a serverless function may stop once it has responded.
+    await sendReviewAlert({ ...parsed.review, proof_path: proofPath });
     res.status(201).json({ success: true, data: { status: 'pending' } });
   } catch (err) {
     await removeProof(proofPath);

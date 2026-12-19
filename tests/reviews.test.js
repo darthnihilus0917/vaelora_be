@@ -57,3 +57,28 @@ test('recognises images by their bytes, not their claimed type', () => {
   assert.strictEqual(sniffImage(Buffer.from('<html><script>')), null);
   assert.strictEqual(sniffImage(Buffer.alloc(0)), null);
 });
+
+test('builds the alert email with the BCC, only when configured', () => {
+  const { buildAlert } = require('../src/utils/reviewAlert');
+  const review = { rating: 2, reviewer_name: null, comment: 'Late', tags: ['punctuality'], proof_path: 'a.jpg' };
+  assert.strictEqual(buildAlert(review, {}), null);
+  assert.strictEqual(buildAlert(review, { RESEND_API_KEY: 'k' }), null);
+  const mail = buildAlert(review, { RESEND_API_KEY: 'k', REVIEW_ALERT_TO: 'a@x.test', REVIEW_ALERT_BCC: 'b@x.test' });
+  assert.deepStrictEqual([mail.to, mail.bcc], [['a@x.test'], ['b@x.test']]);
+  assert.match(mail.text, /Anonymous[\s\S]*Could be better: punctuality[\s\S]*attached/);
+  assert.ok(!mail.text.includes('a.jpg'));
+});
+
+test('a mail failure never breaks the submission', async () => {
+  const { sendReviewAlert } = require('../src/utils/reviewAlert');
+  const env = { RESEND_API_KEY: 'k', REVIEW_ALERT_TO: 'a@x.test' };
+  const quiet = console.error;
+  console.error = () => {};
+  try {
+    assert.strictEqual(await sendReviewAlert({ rating: 5 }, env, async () => { throw new Error('down'); }), false);
+    assert.strictEqual(await sendReviewAlert({ rating: 5 }, env, async () => ({ ok: false, status: 403, text: async () => 'no' })), false);
+    assert.strictEqual(await sendReviewAlert({ rating: 5 }, env, async () => ({ ok: true })), true);
+  } finally {
+    console.error = quiet;
+  }
+});
