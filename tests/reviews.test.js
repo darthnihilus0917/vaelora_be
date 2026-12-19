@@ -47,3 +47,13 @@ test('counts praised qualities, most common first', () => {
   const rows = [{ tags: ['pricing'] }, { tags: ['pricing', 'packaging'] }, { tags: [] }];
   assert.deepStrictEqual(countTags(rows), [{ key: 'pricing', count: 2 }, { key: 'packaging', count: 1 }]);
 });
+
+test('recognises images by their bytes, not their claimed type', () => {
+  const { sniffImage } = require('../src/utils/proofStorage');
+  const bytes = (...head) => Buffer.concat([Buffer.from(head), Buffer.alloc(12)]);
+  assert.strictEqual(sniffImage(bytes(0xff, 0xd8, 0xff)).ext, 'jpg');
+  assert.strictEqual(sniffImage(bytes(0x89, 0x50, 0x4e, 0x47)).ext, 'png');
+  assert.strictEqual(sniffImage(Buffer.from('RIFF0000WEBPxxxx')).ext, 'webp');
+  assert.strictEqual(sniffImage(Buffer.from('<html><script>')), null);
+  assert.strictEqual(sniffImage(Buffer.alloc(0)), null);
+});

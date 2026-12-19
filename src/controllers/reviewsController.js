@@ -1,4 +1,5 @@
 const supabase = require('../config/supabaseClient');
+const { sniffImage, saveProof, removeProof, proofLink } = require('../utils/proofStorage');
 
 // Customer reviews. The public side is anonymous: it can read approved rows and
 // add new 'pending' ones, nothing else. Moderation is admin-only (reviewsRoutes).
@@ -96,19 +97,35 @@ async function getPublicReviews(req, res) {
   }
 }
 
+// With a proof image the form is multipart and the fields arrive as one JSON
+// string; without one it is a plain JSON body.
+function readBody(body) {
+  if (typeof body?.review !== 'string') return body;
+  try {
+    return JSON.parse(body.review);
+  } catch {
+    return {};
+  }
+}
+
 async function createReview(req, res) {
-  const parsed = parseReview(req.body);
+  const parsed = parseReview(readBody(req.body));
   // Answer a bot exactly like a real submission, but keep nothing.
   if (parsed.spam) return res.status(201).json({ success: true, data: { status: 'pending' } });
   if (parsed.error) return res.status(400).json({ success: false, error: parsed.error });
+  const image = req.file ? sniffImage(req.file.buffer) : null;
+  if (req.file && !image) return res.status(400).json({ success: false, error: 'Attach a JPG, PNG or WebP image.' });
+  let proofPath = null;
   try {
     if ((await countRows('status', 'pending')) >= PENDING_MAX) {
       return res.status(429).json({ success: false, error: 'We can’t take new reviews right now. Please try again later.' });
     }
-    const { error } = await supabase.from(TABLE).insert([parsed.review]);
+    if (image) proofPath = await saveProof(req.file.buffer, image);
+    const { error } = await supabase.from(TABLE).insert([{ ...parsed.review, proof_path: proofPath }]);
     if (error) throw error;
     res.status(201).json({ success: true, data: { status: 'pending' } });
   } catch (err) {
+    await removeProof(proofPath);
     fail(res, 'create review', err);
   }
 }
@@ -117,11 +134,11 @@ async function listReviews(req, res) {
   try {
     const { data, error } = await supabase
       .from(TABLE)
-      .select('id, rating, reviewer_name, comment, tags, status, created_at, moderated_at')
+      .select('id, rating, reviewer_name, comment, tags, status, created_at, moderated_at, proof_path')
       .order('created_at', { ascending: false })
       .limit(500);
     if (error) throw error;
-    res.json({ success: true, data });
+    res.json({ success: true, data: data.map(({ proof_path: path, ...row }) => ({ ...row, has_proof: Boolean(path) })) });
   } catch (err) {
     fail(res, 'list reviews', err);
   }
@@ -155,13 +172,29 @@ async function deleteReview(req, res) {
   const { id } = req.params;
   if (!validId(id)) return res.status(400).json({ success: false, error: 'Invalid review' });
   try {
-    const { data, error } = await supabase.from(TABLE).delete().eq('id', id).select('id').maybeSingle();
+    const { data, error } = await supabase.from(TABLE).delete().eq('id', id).select('id, proof_path').maybeSingle();
     if (error) throw error;
     if (!data) return res.status(404).json({ success: false, error: 'Review not found' });
-    res.json({ success: true, data });
+    await removeProof(data.proof_path);
+    res.json({ success: true, data: { id: data.id } });
   } catch (err) {
     fail(res, 'delete review', err);
   }
 }
 
-module.exports = { getPublicReviews, createReview, listReviews, moderateReview, deleteReview, parseReview, summarise, countTags };
+// A short-lived link to one review's private proof image.
+async function getProof(req, res) {
+  const { id } = req.params;
+  if (!validId(id)) return res.status(400).json({ success: false, error: 'Invalid review' });
+  try {
+    const { data, error } = await supabase.from(TABLE).select('proof_path').eq('id', id).maybeSingle();
+    if (error) throw error;
+    if (!data?.proof_path) return res.status(404).json({ success: false, error: 'No proof attached' });
+    res.set('Cache-Control', 'no-store');
+    res.json({ success: true, data: { url: await proofLink(data.proof_path) } });
+  } catch (err) {
+    fail(res, 'review proof', err);
+  }
+}
+
+module.exports = { getPublicReviews, createReview, listReviews, getProof, moderateReview, deleteReview, parseReview, summarise, countTags };

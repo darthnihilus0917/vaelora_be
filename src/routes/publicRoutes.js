@@ -4,6 +4,7 @@ const { getTree: getGuideTree, getEntry: getGuideEntry } = require('../controlle
 const { getPublicHeroImage } = require('../controllers/siteSettingsController');
 const { getPublicReviews, createReview } = require('../controllers/reviewsController');
 const { reviewLimiter } = require('../middleware/rateLimit');
+const proofUpload = require('../middleware/proofUpload');
 
 const router = express.Router();
 
@@ -17,6 +18,6 @@ router.get('/guides', getGuideTree);
 router.get('/guides/:module/:category/:slug', getGuideEntry);
 // Customer reviews: approved ones are readable; new ones wait for approval.
 router.get('/reviews', getPublicReviews);
-router.post('/reviews', reviewLimiter, createReview);
+router.post('/reviews', reviewLimiter, proofUpload, createReview);
 
 module.exports = router;
