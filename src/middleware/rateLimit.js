@@ -22,4 +22,13 @@ const authLimiter = rateLimit({
   message: { success: false, error: 'Too many requests. Please try again later.' },
 });
 
-module.exports = { loginLimiter, authLimiter };
+// Review submissions are anonymous and public, so they get a tight cap.
+const reviewLimiter = rateLimit({
+  windowMs: 60 * 60 * 1000,
+  limit: 5,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { success: false, error: 'You’ve sent several reviews already. Please try again later.' },
+});
+
+module.exports = { loginLimiter, authLimiter, reviewLimiter };

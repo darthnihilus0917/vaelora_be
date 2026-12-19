@@ -2,6 +2,8 @@ const express = require('express');
 const { getAll, getById } = require('../controllers/publicProductsController');
 const { getTree: getGuideTree, getEntry: getGuideEntry } = require('../controllers/publicGuidesController');
 const { getPublicHeroImage } = require('../controllers/siteSettingsController');
+const { getPublicReviews, createReview } = require('../controllers/reviewsController');
+const { reviewLimiter } = require('../middleware/rateLimit');
 
 const router = express.Router();
 
@@ -13,5 +15,8 @@ router.get('/hero-image', getPublicHeroImage);
 // The Vaelora Guide — published + approved content only (see publicGuidesController.js).
 router.get('/guides', getGuideTree);
 router.get('/guides/:module/:category/:slug', getGuideEntry);
+// Customer reviews: approved ones are readable; new ones wait for approval.
+router.get('/reviews', getPublicReviews);
+router.post('/reviews', reviewLimiter, createReview);
 
 module.exports = router;
