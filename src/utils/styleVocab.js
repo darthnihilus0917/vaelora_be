@@ -6,7 +6,7 @@ const STRAP_TYPES = ['steel', 'leather', 'resin_rubber', 'mesh', 'fabric', 'othe
 const OCCASION_TAGS = ['everyday', 'office', 'formal', 'streetwear', 'date_night'];
 const STYLE_TAGS = [
   'classic', 'dress', 'minimalist', 'retro', 'vintage', 'sporty',
-  'statement', 'dainty', 'utilitarian', 'digital', 'diver',
+  'statement', 'dainty', 'utilitarian', 'digital', 'diver', 'tank',
 ];
 const CONTRAST_TAGS = ['low_contrast', 'high_contrast', 'versatile'];
 
