@@ -12,6 +12,7 @@ const productsRoutes = require('./routes/productsRoutes');
 const publicRoutes = require('./routes/publicRoutes');
 const settingsRoutes = require('./routes/settingsRoutes');
 const reviewsRoutes = require('./routes/reviewsRoutes');
+const transactionsRoutes = require('./routes/transactionsRoutes');
 const authRoutes = require('./routes/authRoutes');
 const usersRoutes = require('./routes/usersRoutes');
 const rolesRoutes = require('./routes/rolesRoutes');
@@ -68,6 +69,7 @@ app.use('/api/products', productsRoutes);
 app.use('/api/public', publicRoutes);
 app.use('/api/settings', settingsRoutes);
 app.use('/api/reviews', reviewsRoutes);
+app.use('/api/transactions', transactionsRoutes);
 
 resources.forEach(({ table, path, writable, softDelete, fields }) => {
   app.use(`/api/${path}`, buildResourceRouter(table, { writable, softDelete, fields }));
