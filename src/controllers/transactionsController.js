@@ -1,6 +1,7 @@
 const supabase = require('../config/supabaseClient');
 const { sniffImage } = require('../utils/proofStorage');
 const { uploadSiteImage, deleteImage } = require('../utils/r2Storage');
+const { isTransactionsSectionOn } = require('./siteSettingsController');
 
 // Transactions shown on the storefront (home-page carousel and the matching
 // watch's page). Written from the admin only; the public side reads published
@@ -118,6 +119,10 @@ const toPublic = (row) => ({
 // GET /api/public/transactions — published only, newest first.
 const getPublicTransactions = async (req, res, next) => {
   try {
+    // Switched off in Settings: send nothing, so every Transactions section
+    // and link on the storefront hides itself.
+    if (!(await isTransactionsSectionOn())) return res.json({ success: true, data: [] });
+
     const { data, error } = await supabase
       .from(TABLE)
       .select(PUBLIC_SELECT)

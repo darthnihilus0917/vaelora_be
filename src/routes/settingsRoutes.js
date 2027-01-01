@@ -1,7 +1,14 @@
 const express = require('express');
 const { authenticate, requireRole } = require('../middleware/auth');
 const upload = require('../middleware/upload');
-const { getHeroImage, uploadHeroImage, selectHeroImage, deleteHeroImage } = require('../controllers/siteSettingsController');
+const {
+  getHeroImage,
+  uploadHeroImage,
+  selectHeroImage,
+  deleteHeroImage,
+  getTransactionsSection,
+  setTransactionsSection,
+} = require('../controllers/siteSettingsController');
 
 const router = express.Router();
 
@@ -21,5 +28,8 @@ router.post(
 );
 router.post('/hero-image/select', requireRole('admin', 'superadmin'), selectHeroImage);
 router.delete('/hero-image', requireRole('admin', 'superadmin'), deleteHeroImage);
+
+router.get('/transactions-section', getTransactionsSection);
+router.put('/transactions-section', requireRole('admin', 'superadmin'), setTransactionsSection);
 
 module.exports = router;

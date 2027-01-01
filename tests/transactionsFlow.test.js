@@ -6,7 +6,7 @@ const path = require('node:path');
 process.env.SUPABASE_URL ||= 'http://localhost:1';
 process.env.SUPABASE_SERVICE_ROLE_KEY ||= 'test-key';
 
-const tables = { shop_transactions: [], products: [{ id: 94, product_name: 'Casio LTP-B190D', model_no: 'LTP-B190D' }] };
+const tables = { site_settings: [{ id: 1, show_transactions: true }], shop_transactions: [], products: [{ id: 94, product_name: 'Casio LTP-B190D', model_no: 'LTP-B190D' }] };
 let nextId = 1;
 
 function query(name) {
@@ -72,6 +72,7 @@ stub('utils/r2Storage.js', {
   deleteImage: async (key) => { deleted.push(key); },
 });
 const c = require('../src/controllers/transactionsController');
+const settings = require('../src/controllers/siteSettingsController');
 
 const JPEG = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(32)]);
 const call = async (handler, req) => {
@@ -140,4 +141,26 @@ test('deleting removes the entry and its photo; unknown ids are 404', async () =
   assert.ok(deleted.includes(key));
   assert.strictEqual((await call(c.deleteTransaction, { params: { id: 9999 } })).error.status, 404);
   assert.strictEqual((await call(c.updateTransaction, { params: { id: 9999 }, body: { title: 'x' } })).error.status, 404);
+});
+
+test('switching the Transactions section off empties the public list, and on brings it back', async () => {
+  const made = await call(c.createTransaction, { body: body({ title: 'Switch test', is_published: true }), file: { buffer: JPEG, originalname: 'a.jpg' } });
+  assert.strictEqual(made.error, null);
+  const titles = async () => (await call(c.getPublicTransactions, {})).body.data.map((t) => t.title);
+
+  assert.strictEqual((await call(settings.getTransactionsSection, {})).body.data.enabled, true);
+  assert.ok((await titles()).includes('Switch test'));
+
+  assert.strictEqual((await call(settings.setTransactionsSection, { body: { enabled: false } })).body.data.enabled, false);
+  assert.deepStrictEqual(await titles(), []);
+  assert.strictEqual((await call(settings.getTransactionsSection, {})).body.data.enabled, false);
+
+  assert.strictEqual((await call(settings.setTransactionsSection, { body: { enabled: true } })).body.data.enabled, true);
+  assert.ok((await titles()).includes('Switch test'));
+});
+
+test('the Transactions switch only accepts true or false', async () => {
+  for (const bad of [undefined, 'yes', 1, null]) {
+    assert.strictEqual((await call(settings.setTransactionsSection, { body: { enabled: bad } })).error.status, 400);
+  }
 });

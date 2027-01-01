@@ -135,4 +135,66 @@ const deleteHeroImage = async (req, res, next) => {
   }
 };
 
-module.exports = { getHeroImage, getPublicHeroImage, uploadHeroImage, selectHeroImage, deleteHeroImage };
+// Whether the storefront Transactions section is switched on. Defaults to ON
+// when the column isn't there yet (SQL not run) or the read fails, so a
+// missing migration never hides content by accident.
+async function isTransactionsSectionOn() {
+  try {
+    const { data, error } = await supabase
+      .from('site_settings')
+      .select('show_transactions')
+      .eq('id', SETTINGS_ID)
+      .single();
+    if (error || !data) return true;
+    return data.show_transactions !== false;
+  } catch {
+    return true;
+  }
+}
+
+// GET /settings/transactions-section — authenticated, any role.
+const getTransactionsSection = async (req, res, next) => {
+  try {
+    res.json({ success: true, data: { enabled: await isTransactionsSectionOn() } });
+  } catch (err) {
+    next(err);
+  }
+};
+
+// PUT /settings/transactions-section { enabled: boolean } — admin/superadmin.
+const setTransactionsSection = async (req, res, next) => {
+  try {
+    const { enabled } = req.body || {};
+    if (typeof enabled !== 'boolean') throw { status: 400, message: 'enabled must be true or false.' };
+
+    const { data, error } = await supabase
+      .from('site_settings')
+      .update({ show_transactions: enabled, updated_at: new Date().toISOString() })
+      .eq('id', SETTINGS_ID)
+      .select('show_transactions')
+      .single();
+    if (error) {
+      const missing = /show_transactions/i.test(error.message || '');
+      throw {
+        status: missing ? 500 : 400,
+        message: missing
+          ? 'The database is missing the show_transactions column. Run sql/2027-01-02_add_show_transactions_setting.sql in Supabase first.'
+          : error.message,
+      };
+    }
+    res.json({ success: true, data: { enabled: data.show_transactions !== false } });
+  } catch (err) {
+    next(err);
+  }
+};
+
+module.exports = {
+  getHeroImage,
+  getPublicHeroImage,
+  uploadHeroImage,
+  selectHeroImage,
+  deleteHeroImage,
+  isTransactionsSectionOn,
+  getTransactionsSection,
+  setTransactionsSection,
+};
